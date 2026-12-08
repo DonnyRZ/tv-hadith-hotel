@@ -27,7 +27,7 @@ interface PathItem {
 interface ContractDocument {
   paths: Record<string, PathItem>;
   components: {
-    securitySchemes: Record<string, { type: string; in: string; name: string }>;
+    securitySchemes: Record<string, { type: string; in?: string; name?: string; scheme?: string }>;
     schemas: Record<
       string,
       {
@@ -374,6 +374,25 @@ describe('REST API contract scenarios', () => {
       'status',
       'pairingExpiresAt',
     ]);
+  });
+
+  it('secures the outbound hotel gateway command channel with its own bearer token', () => {
+    const poll = operation('/internal/tv-wake-gateway/commands/next', 'get');
+    const report = operation('/internal/tv-wake-gateway/operations/{operationId}/results', 'post');
+    for (const selectedOperation of [poll, report]) {
+      expect(
+        selectedOperation.security?.some((requirement) => 'TvWakeGatewayToken' in requirement),
+      ).toBe(true);
+      expect(selectedOperation.responses).toHaveProperty('401');
+    }
+    expect(contract.components.securitySchemes.TvWakeGatewayToken).toMatchObject({
+      type: 'http',
+      scheme: 'bearer',
+    });
+    expect(schema('TvWakeGatewayPollResponse').properties?.command).toMatchObject({
+      nullable: true,
+      allOf: [{ $ref: '#/components/schemas/TvWakeGatewayCommand' }],
+    });
   });
 
   it('keeps guest request identity room-bound and idempotent', () => {

@@ -8,14 +8,14 @@ import { RECEPTIONIST_ROOM_CATALOG, roomIdForNumber } from './receptionist.types
 
 describe('receptionist guest assignment API', () => {
   let app: INestApplication;
+  const gatewayToken = 'receptionist-test-tv-wake-gateway-secret-over-thirty-two-chars';
 
   beforeAll(async () => {
     process.env.NODE_ENV = 'test';
     process.env.AUTH_STORE = 'memory';
     process.env.SESSION_STORE = 'memory';
     process.env.SESSION_SECRET = 'receptionist-test-session-secret-that-is-long-enough';
-    process.env.TV_WAKE_GATEWAY_URL = '';
-    process.env.TV_WAKE_GATEWAY_TOKEN = '';
+    process.env.TV_WAKE_GATEWAY_TOKEN = gatewayToken;
 
     app = await createApplication();
     await app.init();
@@ -471,15 +471,34 @@ describe('receptionist guest assignment API', () => {
       .send({ guestName: 'No TV Guest', stayDays: 2 })
       .expect(201);
 
-    const wake = await receptionist
+    const operationId = randomUUID();
+    const wakePromise = receptionist
       .post('/api/v1/receptionist/tv-devices/wake')
       .send({
-        operationId: randomUUID(),
+        operationId,
         roomIds: [roomId, roomIdForNumber('406'), roomIdForNumber('407')],
       })
+      .expect(200)
+      .then((response) => response);
+    await request(app.getHttpServer())
+      .get('/api/v1/internal/tv-wake-gateway/commands/next')
+      .expect(401);
+    const command = await request(app.getHttpServer())
+      .get('/api/v1/internal/tv-wake-gateway/commands/next')
+      .set('authorization', `Bearer ${gatewayToken}`)
       .expect(200);
+    expect(command.body.command).toMatchObject({
+      operationId,
+      rooms: [{ roomId, roomNumber: '405' }],
+    });
+    await request(app.getHttpServer())
+      .post(`/api/v1/internal/tv-wake-gateway/operations/${operationId}/results`)
+      .set('authorization', `Bearer ${gatewayToken}`)
+      .send({ items: [{ roomId, status: 'PACKET_SENT' }] })
+      .expect(200);
+    const wake = await wakePromise;
     expect(wake.body.items).toEqual([
-      expect.objectContaining({ roomId, roomNumber: '405', status: 'GATEWAY_NOT_CONFIGURED' }),
+      expect.objectContaining({ roomId, roomNumber: '405', status: 'WAKE_SIGNAL_SENT' }),
       expect.objectContaining({ roomId: roomIdForNumber('406'), status: 'NOT_CHECKED_IN' }),
       expect.objectContaining({
         roomId: roomIdForNumber('407'),

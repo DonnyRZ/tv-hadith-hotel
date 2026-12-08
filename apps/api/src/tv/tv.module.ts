@@ -10,12 +10,15 @@ import { ReceptionistTvDevicesController, TvController } from './tv.controller';
 import { TvRealtimeGateway } from './tv.realtime.gateway';
 import { TvPresenceRegistry } from './tv-presence.registry';
 import { TvService } from './tv.service';
+import { TvWakeGatewayController } from './tv-wake-gateway.controller';
+import { TvWakeGatewayRelay } from './tv-wake-gateway-relay';
+import { TvWakeGatewayTokenGuard } from './tv-wake-gateway-token.guard';
 import { TvWakeService } from './tv-wake.service';
 import { TvAssignmentEventBridge } from './tv.assignment-event-bridge';
 
 @Module({
   imports: [ConfigModule, AuthModule, ReceptionistModule],
-  controllers: [TvController, ReceptionistTvDevicesController],
+  controllers: [TvController, ReceptionistTvDevicesController, TvWakeGatewayController],
   providers: [
     {
       provide: TV_DEVICE_REPOSITORY,
@@ -30,11 +33,13 @@ import { TvAssignmentEventBridge } from './tv.assignment-event-bridge';
       },
     },
     TvPresenceRegistry,
+    TvWakeGatewayRelay,
+    TvWakeGatewayTokenGuard,
     TvService,
     TvWakeService,
     TvRealtimeGateway,
     TvAssignmentEventBridge,
   ],
-  exports: [TvService, TvRealtimeGateway],
+  exports: [TvService, TvRealtimeGateway, TvWakeGatewayRelay],
 })
 export class TvModule {}

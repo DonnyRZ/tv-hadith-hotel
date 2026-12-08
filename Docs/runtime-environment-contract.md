@@ -13,7 +13,14 @@ production client:
 Staff Web browser -- same-origin /api/v1 --> Staff Web proxy --API_PROXY_TARGET--> API --+--> PostgreSQL
 Guest Web browser -- same-origin /api/v1 --> Guest Web proxy --API_PROXY_TARGET--> API --+--> MinIO
 TV application ---------------- HTTPS API base URL -------------------------------> API
+Hotel TV gateway -- outbound HTTPS command poll --------------------------------> API
 ```
+
+The hotel TV gateway keeps an outbound HTTPS connection to the public API and
+sends wake packets only on the local TV network. The API never opens an inbound
+connection to the hotel. The gateway agent is optional until the hotel
+configures Wake-on-LAN; without it, check-in continues and Staff Web shows the
+gateway status.
 
 `API_PROXY_TARGET` is the API origin only, for example
 `https://api.example.com`. Do not append `/api/v1`; the static server forwards
@@ -49,6 +56,13 @@ When `STAFF_REALTIME_ENABLED=true` (the production default), `REDIS_URL` is
 mandatory. The API refuses to start if Redis cannot be initialized; it never
 silently falls back to an in-process adapter in production. Local development
 may use the memory adapter when Redis is not running.
+
+For the optional hotel TV wake agent, set `TV_WAKE_GATEWAY_TOKEN` in the API
+runtime file and the same secret in the hotel's gateway environment file. It
+must contain at least 32 characters. The hotel agent uses its own
+`TV_WAKE_API_URL` to poll this public API over HTTPS; the API does not need a
+route or port into the hotel. See
+[`tv-remote-wake-runbook.md`](tv-remote-wake-runbook.md).
 
 The TV self-update feed is disabled by default. When it is enabled, the API
 also requires a complete immutable artifact contract: `TV_UPDATE_VERSION_CODE`,

@@ -6,9 +6,9 @@ import type { ReceptionistRepository } from '../receptionist/receptionist.reposi
 import { TV_DEVICE_REPOSITORY } from './tv-device.repository';
 import type { TvDeviceRepository } from './tv-device.repository';
 import { TvPresenceRegistry } from './tv-presence.registry';
+import { TvWakeGatewayRelay } from './tv-wake-gateway-relay';
 
 const MAX_WAKE_ROOMS = 30;
-const GATEWAY_TIMEOUT_MS = 8_000;
 
 export type TvWakeRoomStatus =
   | 'ALREADY_ONLINE'
@@ -27,11 +27,6 @@ export interface WakeRoomResult {
   status: TvWakeRoomStatus;
 }
 
-interface WakeGatewayReply {
-  roomId: string;
-  status: 'PACKET_SENT' | 'ALREADY_ONLINE' | 'NO_MAC_CONFIGURED' | 'UNREACHABLE';
-}
-
 @Injectable()
 export class TvWakeService {
   public constructor(
@@ -40,6 +35,7 @@ export class TvWakeService {
     private readonly receptionistRepository: ReceptionistRepository,
     private readonly config: ConfigService,
     private readonly presence: TvPresenceRegistry,
+    private readonly gatewayRelay: TvWakeGatewayRelay,
   ) {}
 
   public async wakeRooms(operationId: string, roomIds: string[]) {
@@ -93,24 +89,21 @@ export class TvWakeService {
       };
     });
 
-    const gatewayUrl = this.config.get<string>('TV_WAKE_GATEWAY_URL')?.trim() ?? '';
     const gatewayToken = this.config.get<string>('TV_WAKE_GATEWAY_TOKEN')?.trim() ?? '';
     const eligible = results.filter(
-      (item) =>
+      (item): item is WakeRoomResult & { roomNumber: string; deviceId: string } =>
         item.status === 'GATEWAY_NOT_CONFIGURED' &&
         item.roomNumber !== null &&
         item.deviceId !== null,
     );
-    if (eligible.length === 0 || gatewayUrl.length === 0 || gatewayToken.length < 32) {
+    if (eligible.length === 0 || gatewayToken.length < 32) {
       return { operationId, items: results };
     }
 
-    const gatewayResults = await this.sendToGateway(
-      gatewayUrl,
-      gatewayToken,
+    const gatewayResults = await this.gatewayRelay.dispatch({
       operationId,
-      eligible,
-    );
+      rooms: eligible.map(({ roomId, roomNumber, deviceId }) => ({ roomId, roomNumber, deviceId })),
+    });
     const gatewayByRoomId = new Map(gatewayResults?.map((item) => [item.roomId, item]));
     return {
       operationId,
@@ -122,82 +115,11 @@ export class TvWakeService {
         const status: TvWakeRoomStatus =
           reply.status === 'PACKET_SENT'
             ? 'WAKE_SIGNAL_SENT'
-            : reply.status === 'ALREADY_ONLINE'
-              ? 'ALREADY_ONLINE'
-              : reply.status === 'NO_MAC_CONFIGURED'
-                ? 'DEVICE_NOT_CONFIGURED'
-                : 'DEVICE_UNREACHABLE';
+            : reply.status === 'NO_MAC_CONFIGURED'
+              ? 'DEVICE_NOT_CONFIGURED'
+              : 'DEVICE_UNREACHABLE';
         return { ...item, status };
       }),
     };
   }
-
-  private async sendToGateway(
-    gatewayUrl: string,
-    gatewayToken: string,
-    operationId: string,
-    rooms: WakeRoomResult[],
-  ): Promise<WakeGatewayReply[] | null> {
-    try {
-      const endpoint = new URL(gatewayUrl);
-      if (
-        (endpoint.protocol !== 'https:' && endpoint.protocol !== 'http:') ||
-        endpoint.username.length > 0 ||
-        endpoint.password.length > 0
-      ) {
-        return null;
-      }
-
-      const response = await fetch(endpoint, {
-        method: 'POST',
-        redirect: 'error',
-        headers: {
-          authorization: `Bearer ${gatewayToken}`,
-          'content-type': 'application/json',
-        },
-        body: JSON.stringify({
-          operationId,
-          rooms: rooms.map((room) => ({
-            roomId: room.roomId,
-            roomNumber: room.roomNumber,
-            deviceId: room.deviceId,
-          })),
-        }),
-        signal: AbortSignal.timeout(GATEWAY_TIMEOUT_MS),
-      });
-      if (!response.ok) return null;
-
-      const body: unknown = await response.json();
-      if (!isWakeGatewayReply(body)) return null;
-      const allowedRoomIds = new Set(rooms.map((room) => room.roomId));
-      const replyIds = new Set(body.items.map((item) => item.roomId));
-      if (
-        replyIds.size !== body.items.length ||
-        body.items.some((item) => !allowedRoomIds.has(item.roomId))
-      ) {
-        return null;
-      }
-      return body.items;
-    } catch {
-      return null;
-    }
-  }
-}
-
-function isWakeGatewayReply(value: unknown): value is { items: WakeGatewayReply[] } {
-  if (typeof value !== 'object' || value === null || !('items' in value)) return false;
-  const items = (value as { items?: unknown }).items;
-  if (!Array.isArray(items)) return false;
-  return items.every(
-    (item) =>
-      typeof item === 'object' &&
-      item !== null &&
-      'roomId' in item &&
-      typeof item.roomId === 'string' &&
-      'status' in item &&
-      (item.status === 'PACKET_SENT' ||
-        item.status === 'ALREADY_ONLINE' ||
-        item.status === 'NO_MAC_CONFIGURED' ||
-        item.status === 'UNREACHABLE'),
-  );
 }

@@ -16,6 +16,7 @@ Swagger Editor.
 | Room Manager monitoring | `/room-manager/requests` |
 | Receptionist guest assignment and QR access | `/receptionist/rooms`, `/receptionist/guest-assignments`, `/receptionist/guest-assignments/bulk`, `/receptionist/rooms/{roomId}/guest-access-token` |
 | Smart TV provisioning, wake, and self-update metadata | `/tv/provisioning/start`, `/tv/provisioning/claim`, `/tv/update-manifest`, `/receptionist/tv-devices/pair`, `/receptionist/tv-devices/wake`, `/receptionist/tv-devices/{deviceId}/revoke` |
+| Hotel Wake-on-LAN agent | `/internal/tv-wake-gateway/commands/next`, `/internal/tv-wake-gateway/operations/{operationId}/results` |
 | Menu/service management | `/management/menu-items` |
 | Staff session authentication | `/auth/staff/login`, `/auth/staff/logout`, `/auth/me` |
 | Superadmin staff management | `/management/users`, `/management/roles` |
@@ -38,6 +39,9 @@ Swagger Editor.
   never serves an APK or credential; it points to immutable HTTPS storage and
   includes the exact package, version, SHA-256, and production certificate for
   client-side verification.
+- The hotel Wake-on-LAN agent authenticates to the API with a dedicated bearer
+  secret and makes outbound HTTPS requests. The API never opens a connection
+  into the hotel's network; the gateway emits WOL packets locally.
 - Staff authentication uses the session cookie `room_service_session`; the
   server is responsible for Secure, HttpOnly, and SameSite attributes.
 - Staff authentication uses a unique email address as the login identifier.

@@ -1,16 +1,15 @@
-import { timingSafeEqual } from 'node:crypto';
 import { Buffer } from 'node:buffer';
 import { createSocket } from 'node:dgram';
-import { createServer } from 'node:http';
-import { isIPv4, isIPv6 } from 'node:net';
+import { isIPv4 } from 'node:net';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 
 const MAX_ROOMS_PER_WAKE = 30;
-const MAX_REQUEST_BYTES = 32_768;
-const DEFAULT_PORT = 4319;
 const DEFAULT_UDP_PORT = 9;
 const DEFAULT_BROADCAST_ADDRESS = '255.255.255.255';
+const DEFAULT_RETRY_DELAY_MS = 1_000;
+const MAX_RETRY_DELAY_MS = 30_000;
+const POLL_REQUEST_TIMEOUT_MS = 30_000;
 
 export function normalizeMacAddress(value) {
   if (typeof value !== 'string') throw new TypeError('TV MAC address must be a string.');
@@ -47,6 +46,27 @@ export function parseRoomMacMap(value) {
   return new Map(entries);
 }
 
+export function normalizeApiBaseUrl(value) {
+  if (typeof value !== 'string' || value.trim().length === 0) {
+    throw new Error('TV_WAKE_API_URL is required.');
+  }
+  const endpoint = new globalThis.URL(value.trim());
+  const loopback =
+    endpoint.hostname === 'localhost' ||
+    endpoint.hostname === '127.0.0.1' ||
+    endpoint.hostname === '[::1]';
+  if (
+    (endpoint.protocol !== 'https:' && !(endpoint.protocol === 'http:' && loopback)) ||
+    endpoint.username.length > 0 ||
+    endpoint.password.length > 0 ||
+    endpoint.search.length > 0 ||
+    endpoint.hash.length > 0
+  ) {
+    throw new Error('TV_WAKE_API_URL must use HTTPS, except for loopback development.');
+  }
+  return endpoint.href.replace(/\/+$/u, '');
+}
+
 export function sendWakeOnLan(
   macAddress,
   {
@@ -78,115 +98,151 @@ export function sendWakeOnLan(
   });
 }
 
-export function createWakeGatewayServer({
+export async function executeWakeCommand(
+  command,
+  roomMacs,
+  sendPacket = sendWakeOnLan,
+  udpPort = 9,
+) {
+  if (!isWakeCommand(command)) throw new TypeError('Wake command from API is invalid.');
+  return Promise.all(
+    command.rooms.map(async ({ roomId, roomNumber }) => {
+      const target = roomMacs.get(roomNumber);
+      if (target === undefined) return { roomId, status: 'NO_MAC_CONFIGURED' };
+      try {
+        await sendPacket(target.macAddress, {
+          broadcastAddress: target.broadcastAddress,
+          port: udpPort,
+        });
+        return { roomId, status: 'PACKET_SENT' };
+      } catch {
+        return { roomId, status: 'UNREACHABLE' };
+      }
+    }),
+  );
+}
+
+export async function runWakeGatewayAgent({
+  apiBaseUrl,
   token,
   roomMacs,
   udpPort = DEFAULT_UDP_PORT,
   sendPacket = sendWakeOnLan,
+  fetchImpl = globalThis.fetch,
+  signal,
+  onError = (error) => {
+    process.stderr.write(`TV wake gateway connection failed: ${errorMessage(error)}\n`);
+  },
 }) {
+  const baseUrl = normalizeApiBaseUrl(apiBaseUrl);
   if (typeof token !== 'string' || token.length < 32) {
     throw new Error('TV_WAKE_GATEWAY_TOKEN must contain at least 32 characters.');
   }
   if (!Number.isInteger(udpPort) || udpPort < 1 || udpPort > 65535) {
     throw new Error('TV_WAKE_UDP_PORT must be a valid UDP port.');
   }
+  if (typeof fetchImpl !== 'function') throw new TypeError('A fetch implementation is required.');
 
-  return createServer(async (request, response) => {
-    if (request.method !== 'POST' || request.url !== '/v1/tv/wake') {
-      response.writeHead(404).end();
-      return;
-    }
-    if (!authorized(request.headers.authorization, token)) {
-      response.writeHead(401).end();
-      return;
-    }
+  const nextCommandUrl = `${baseUrl}/internal/tv-wake-gateway/commands/next`;
+  let retryDelayMs = DEFAULT_RETRY_DELAY_MS;
+  let pendingReport = null;
 
-    let body;
+  while (signal?.aborted !== true) {
     try {
-      body = await readJsonBody(request);
-    } catch {
-      response.writeHead(400).end();
-      return;
-    }
-    if (!isWakeRequest(body)) {
-      response.writeHead(400).end();
-      return;
-    }
-
-    const items = await Promise.all(
-      body.rooms.map(async ({ roomId, roomNumber }) => {
-        const target = roomMacs.get(roomNumber);
-        if (target === undefined) return { roomId, status: 'NO_MAC_CONFIGURED' };
-        try {
-          await sendPacket(target.macAddress, {
-            broadcastAddress: target.broadcastAddress,
-            port: udpPort,
-          });
-          return { roomId, status: 'PACKET_SENT' };
-        } catch {
-          return { roomId, status: 'UNREACHABLE' };
+      if (pendingReport !== null) {
+        const response = await fetchImpl(
+          `${baseUrl}/internal/tv-wake-gateway/operations/${encodeURIComponent(pendingReport.operationId)}/results`,
+          {
+            method: 'POST',
+            headers: {
+              authorization: `Bearer ${token}`,
+              'content-type': 'application/json',
+            },
+            body: JSON.stringify({ items: pendingReport.items }),
+            signal: requestSignal(signal, POLL_REQUEST_TIMEOUT_MS),
+          },
+        );
+        if (response.status === 409) {
+          pendingReport = null;
+          retryDelayMs = DEFAULT_RETRY_DELAY_MS;
+          continue;
         }
-      }),
-    );
+        if (!response.ok) throw new Error(`API rejected wake result (${response.status}).`);
+        pendingReport = null;
+        retryDelayMs = DEFAULT_RETRY_DELAY_MS;
+        continue;
+      }
 
-    response.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
-    response.end(JSON.stringify({ operationId: body.operationId, items }));
-  });
+      const response = await fetchImpl(nextCommandUrl, {
+        headers: { authorization: `Bearer ${token}` },
+        signal: requestSignal(signal, POLL_REQUEST_TIMEOUT_MS),
+      });
+      if (!response.ok) throw new Error(`API rejected gateway poll (${response.status}).`);
+      const body = await response.json();
+      if (!isCommandResponse(body))
+        throw new Error('API returned an invalid wake command response.');
+      retryDelayMs = DEFAULT_RETRY_DELAY_MS;
+      if (body.command === null) continue;
+
+      const items = await executeWakeCommand(body.command, roomMacs, sendPacket, udpPort);
+      pendingReport = { operationId: body.command.operationId, items };
+    } catch (error) {
+      if (signal?.aborted === true) break;
+      onError(error);
+      await delay(retryDelayMs, signal);
+      retryDelayMs = Math.min(retryDelayMs * 2, MAX_RETRY_DELAY_MS);
+    }
+  }
 }
 
-export function startWakeGateway(env = process.env) {
+export function startWakeGatewayAgent(env = process.env) {
+  const apiBaseUrl = normalizeApiBaseUrl(env.TV_WAKE_API_URL ?? '');
   const token = env.TV_WAKE_GATEWAY_TOKEN ?? '';
   const roomMacs = parseRoomMacMap(env.TV_WAKE_ROOM_MACS ?? '{}');
   const udpPort = Number(env.TV_WAKE_UDP_PORT ?? DEFAULT_UDP_PORT);
-  const port = Number(env.TV_WAKE_GATEWAY_PORT ?? DEFAULT_PORT);
-  const host = env.TV_WAKE_GATEWAY_BIND_ADDRESS ?? '127.0.0.1';
-  if (!Number.isInteger(udpPort) || udpPort < 1 || udpPort > 65535) {
-    throw new Error('TV_WAKE_UDP_PORT must be a valid UDP port.');
-  }
-  if (!Number.isInteger(port) || port < 1 || port > 65535) {
-    throw new Error('TV_WAKE_GATEWAY_PORT must be a valid TCP port.');
-  }
-  if (!isPrivateBindAddress(host)) {
-    throw new Error(
-      'TV_WAKE_GATEWAY_BIND_ADDRESS must be localhost or a private IPv4/IPv6 address.',
-    );
-  }
+  const controller = new globalThis.AbortController();
+  const stop = () => controller.abort();
+  process.once('SIGINT', stop);
+  process.once('SIGTERM', stop);
+  return runWakeGatewayAgent({ apiBaseUrl, token, roomMacs, udpPort, signal: controller.signal });
+}
 
-  const server = createWakeGatewayServer({ token, roomMacs, udpPort });
-  server.listen(port, host, () => {
-    process.stdout.write(`TV wake gateway listening on ${host}:${port}\n`);
+function requestSignal(signal, timeoutMs) {
+  const timeout = globalThis.AbortSignal.timeout(timeoutMs);
+  return signal === undefined ? timeout : globalThis.AbortSignal.any([signal, timeout]);
+}
+
+function delay(ms, signal) {
+  if (signal?.aborted === true) return Promise.resolve();
+  return new Promise((resolve) => {
+    const timer = globalThis.setTimeout(done, ms);
+    const onAbort = () => done();
+    function done() {
+      globalThis.clearTimeout(timer);
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }
+    signal?.addEventListener('abort', onAbort, { once: true });
   });
-  return server;
 }
 
-function isPrivateBindAddress(host) {
-  if (host === 'localhost' || host === '::1') return true;
-  if (isIPv4(host)) {
-    const [first, second] = host.split('.').map(Number);
-    return (
-      first === 10 ||
-      (first === 172 && second >= 16 && second <= 31) ||
-      (first === 192 && second === 168) ||
-      first === 127 ||
-      (first === 169 && second === 254)
-    );
-  }
-  return isIPv6(host) && /^(fc|fd)/iu.test(host);
-}
-
-function authorized(value, expectedToken) {
-  if (typeof value !== 'string' || !value.startsWith('Bearer ')) return false;
-  const received = Buffer.from(value.slice('Bearer '.length));
-  const expected = Buffer.from(expectedToken);
-  return received.length === expected.length && timingSafeEqual(received, expected);
-}
-
-function isWakeRequest(value) {
+function isCommandResponse(value) {
   return (
     value !== null &&
     typeof value === 'object' &&
+    'command' in value &&
+    (value.command === null || isWakeCommand(value.command))
+  );
+}
+
+function isWakeCommand(value) {
+  return (
+    value !== null &&
+    typeof value === 'object' &&
+    'operationId' in value &&
     typeof value.operationId === 'string' &&
     /^[0-9a-f-]{36}$/iu.test(value.operationId) &&
+    'rooms' in value &&
     Array.isArray(value.rooms) &&
     value.rooms.length > 0 &&
     value.rooms.length <= MAX_ROOMS_PER_WAKE &&
@@ -194,31 +250,28 @@ function isWakeRequest(value) {
       (room) =>
         room !== null &&
         typeof room === 'object' &&
+        'roomId' in room &&
         typeof room.roomId === 'string' &&
         /^[0-9a-f-]{36}$/iu.test(room.roomId) &&
+        'roomNumber' in room &&
         typeof room.roomNumber === 'string' &&
-        /^\d{1,12}$/u.test(room.roomNumber),
+        /^\d{1,12}$/u.test(room.roomNumber) &&
+        'deviceId' in room &&
+        typeof room.deviceId === 'string',
     ) &&
     new Set(value.rooms.map((room) => room.roomId)).size === value.rooms.length
   );
 }
 
-async function readJsonBody(request) {
-  const chunks = [];
-  let length = 0;
-  for await (const chunk of request) {
-    length += chunk.length;
-    if (length > MAX_REQUEST_BYTES) throw new Error('Request body is too large.');
-    chunks.push(chunk);
-  }
-  return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+function errorMessage(error) {
+  return error instanceof Error ? error.message : 'unknown error';
 }
 
 if (process.argv[1] !== undefined && fileURLToPath(import.meta.url) === process.argv[1]) {
   try {
-    startWakeGateway();
+    await startWakeGatewayAgent();
   } catch (error) {
-    process.stderr.write(`${error instanceof Error ? error.message : 'TV wake gateway failed.'}\n`);
+    process.stderr.write(`${errorMessage(error)}\n`);
     process.exitCode = 1;
   }
 }
