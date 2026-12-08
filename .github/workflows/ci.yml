@@ -43,6 +43,9 @@ jobs:
       - name: Run mandatory validation
         run: pnpm validate
 
+      - name: Check production deploy script syntax
+        run: bash -n infrastructure/deploy/publish-production.sh
+
       - name: Validate production Compose configuration
         run: node tools/check-production-compose.mjs
 
