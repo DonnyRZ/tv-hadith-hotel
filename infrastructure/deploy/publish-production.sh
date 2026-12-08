@@ -48,6 +48,7 @@ site=/var/www/egi-tv
 shared="$site/shared"
 releases="$site/releases"
 api_env="$shared/api.env"
+infra_env="$shared/infra.env"
 compose_env="$shared/compose.env"
 active_file="$site/active-release"
 lock_file="$site/deploy.lock"
@@ -75,6 +76,10 @@ fi
   echo 'Production API configuration is missing at /var/www/egi-tv/shared/api.env.' >&2
   exit 78
 }
+[[ -f "$infra_env" && ! -L "$infra_env" ]] || {
+  echo 'Private infrastructure configuration is missing at /var/www/egi-tv/shared/infra.env.' >&2
+  exit 78
+}
 [[ -f "$compose_env" && ! -L "$compose_env" ]] || exit 78
 if grep -Ev '^(API_HOST_PORT|STAFF_WEB_HOST_PORT|GUEST_WEB_HOST_PORT)=[0-9]+$' "$compose_env" | grep -q .; then
   echo 'compose.env may contain only the three documented loopback port settings.' >&2
@@ -85,10 +90,21 @@ mode="$(stat -c '%a' "$api_env")"
   echo 'Production API configuration must be readable only by its owner (mode 0600 or 0400).' >&2
   exit 78
 }
+infra_mode="$(stat -c '%a' "$infra_env")"
+(( (8#$infra_mode & 077) == 0 )) || {
+  echo 'Infrastructure configuration must be readable only by its owner (mode 0600 or 0400).' >&2
+  exit 78
+}
 
-for name in NODE_ENV APP_ENVIRONMENT AUTH_STORE SESSION_STORE DATABASE_URL SESSION_SECRET REDIS_URL INTERNAL_WORKER_SECRET MINIO_ENDPOINT MINIO_BUCKET MINIO_ROOT_USER MINIO_ROOT_PASSWORD; do
+for name in NODE_ENV APP_ENVIRONMENT AUTH_STORE SESSION_STORE DATABASE_URL SESSION_SECRET REDIS_URL REDIS_PASSWORD INTERNAL_WORKER_SECRET MINIO_ENDPOINT MINIO_BUCKET MINIO_ROOT_USER MINIO_ROOT_PASSWORD; do
   if ! grep -qE "^${name}=.+$" "$api_env"; then
     echo "Production API configuration is missing a non-empty $name entry." >&2
+    exit 78
+  fi
+done
+for name in REDIS_PASSWORD MINIO_ROOT_USER MINIO_ROOT_PASSWORD; do
+  if ! grep -qE "^${name}=.+$" "$infra_env"; then
+    echo "Private infrastructure configuration is missing a non-empty $name entry." >&2
     exit 78
   fi
 done
@@ -184,6 +200,7 @@ STAFF_WEB_IMAGE=$staff_image
 GUEST_WEB_IMAGE=$guest_image
 RELEASE_SHA=$RELEASE_SHA
 EGI_TV_API_ENV_FILE=$api_env
+EGI_TV_INFRA_ENV_FILE=$infra_env
 EOF
 chmod 600 "$images_env"
 
@@ -305,7 +322,7 @@ job_seconds=$((finished_at - script_started_epoch))
   echo "- Commit: \`$RELEASE_SHA\`"
   echo "- PR: ${PR_URL:-not available}"
   echo "- Production path: \`/var/www/egi-tv\`"
-  echo "- Production services: API, Staff Web, Guest Web"
+  echo "- Production services: API, Staff Web, Guest Web, Redis, MinIO"
   echo "- Deployment job elapsed: ${job_seconds}s"
   echo "- PR creation to healthy production: ${pr_to_production_seconds}s"
   if (( pr_to_production_seconds <= e2e_target_seconds )); then

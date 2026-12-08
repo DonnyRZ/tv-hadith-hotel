@@ -69,7 +69,18 @@ describe('EGI TV production pipeline', () => {
     expect(deployment).toContain('assert_end_to_end_ceiling');
     expect(deployment).toContain('tools/verify-production-runtime.mjs');
     expect(compose).toContain('condition: service_healthy');
+    expect(compose).toContain('host.docker.internal:host-gateway');
+    expect(deployment).toContain('/var/www/egi-tv/shared/infra.env');
+    expect(compose).toContain('redis:7.4-alpine');
+    expect(compose).toContain('minio/minio:RELEASE.2025-04-22T22-12-26Z');
     expect(compose).not.toMatch(/postgres:\s*\n\s*image:/u);
+
+    const bootstrap = readFileSync(
+      resolve(root, 'infrastructure/deploy/bootstrap-shared-postgres.sh'),
+      'utf8',
+    );
+    expect(bootstrap).toContain('CREATE ROLE egi_tv');
+    expect(bootstrap).toContain('createdb -p 5432 -O egi_tv egi_tv');
   });
 
   it('contains no legacy hosted-service pipeline references', () => {

@@ -44,7 +44,9 @@ jobs:
         run: pnpm validate
 
       - name: Check production deploy script syntax
-        run: bash -n infrastructure/deploy/publish-production.sh
+        run: |
+          bash -n infrastructure/deploy/publish-production.sh
+          bash -n infrastructure/deploy/bootstrap-shared-postgres.sh
 
       - name: Validate production Compose configuration
         run: node tools/check-production-compose.mjs
