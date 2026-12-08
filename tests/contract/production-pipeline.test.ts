@@ -65,6 +65,8 @@ describe('EGI TV production pipeline', () => {
     expect(deployment).toContain('/var/www/egi-tv');
     expect(deployment).toContain('flock -n');
     expect(deployment).toContain('Automatic rollback');
+    expect(deployment).toContain('e2e_hard_ceiling_seconds=420');
+    expect(deployment).toContain('assert_end_to_end_ceiling');
     expect(deployment).toContain('tools/verify-production-runtime.mjs');
     expect(compose).toContain('condition: service_healthy');
     expect(compose).not.toMatch(/postgres:\s*\n\s*image:/u);
