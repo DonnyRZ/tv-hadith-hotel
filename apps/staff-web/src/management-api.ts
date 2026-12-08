@@ -177,6 +177,53 @@ export interface GuestAssignment {
   assignedBy: { id: string; displayName: string; role: string | null };
 }
 
+export interface BulkGuestAssignmentInput {
+  clientRowId: string;
+  roomId: string;
+  guestName: string;
+  stayDays: number;
+}
+
+export type BulkGuestAssignmentItem =
+  | {
+      clientRowId: string;
+      roomId: string;
+      status: 'ASSIGNED';
+      assignment: GuestAssignment;
+    }
+  | {
+      clientRowId: string;
+      roomId: string;
+      status: 'FAILED';
+      error: { code: string; message: string };
+    };
+
+export interface BulkGuestAssignmentResponse {
+  items: BulkGuestAssignmentItem[];
+  assignedCount: number;
+  failedCount: number;
+}
+
+export type TvWakeStatus =
+  | 'ALREADY_ONLINE'
+  | 'NOT_CHECKED_IN'
+  | 'NO_PAIRED_TV'
+  | 'GATEWAY_NOT_CONFIGURED'
+  | 'WAKE_SIGNAL_SENT'
+  | 'DEVICE_NOT_CONFIGURED'
+  | 'DEVICE_UNREACHABLE'
+  | 'GATEWAY_UNAVAILABLE';
+
+export interface TvWakeResponse {
+  operationId: string;
+  items: Array<{
+    roomId: string;
+    roomNumber: string | null;
+    deviceId: string | null;
+    status: TvWakeStatus;
+  }>;
+}
+
 export interface ReceptionistRoom {
   room: { id: string; number: string };
   roomStatus: ReceptionistRoomStatus;
@@ -792,6 +839,16 @@ export const managementApi = {
     request<GuestAssignment>(`/receptionist/rooms/${encodeURIComponent(roomId)}/guest-assignment`, {
       method: 'POST',
       body: JSON.stringify({ guestName, stayDays }),
+    }),
+  bulkAssignGuests: (items: BulkGuestAssignmentInput[]) =>
+    request<BulkGuestAssignmentResponse>('/receptionist/guest-assignments/bulk', {
+      method: 'POST',
+      body: JSON.stringify({ items }),
+    }),
+  wakeTvRooms: (operationId: string, roomIds: string[]) =>
+    request<TvWakeResponse>('/receptionist/tv-devices/wake', {
+      method: 'POST',
+      body: JSON.stringify({ operationId, roomIds }),
     }),
   updateGuestAssignment: (assignmentId: string, guestName: string, stayDays?: number) =>
     request<GuestAssignment>(

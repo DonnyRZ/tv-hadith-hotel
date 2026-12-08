@@ -18,6 +18,7 @@ import {
   OrdersIcon,
 } from './CafeWorkspace';
 import { BulkQrSheet, RoomOperations } from './ReceptionistRoomOperations';
+import { BulkCheckInSheet } from './BulkCheckInSheet';
 import { OperationalDashboard } from './OperationalDashboard';
 import {
   getReceptionistRoomsForView,
@@ -620,6 +621,7 @@ export function ReceptionistWorkspace({
   const [bulkQrItems, setBulkQrItems] = useState<IssuedGuestQr[] | null>(null);
   const [bulkQrBusy, setBulkQrBusy] = useState(false);
   const [bulkQrError, setBulkQrError] = useState('');
+  const [bulkCheckInOpen, setBulkCheckInOpen] = useState(false);
   const roomsRef = useRef(rooms);
   const activeRoomLoadController = useRef<AbortController | null>(null);
   const activeFolioLoadController = useRef<AbortController | null>(null);
@@ -1214,6 +1216,16 @@ export function ReceptionistWorkspace({
                   </label>
                   {canManageQr && (
                     <button
+                      className="admin-button admin-button--primary receptionist-bulk-checkin-button"
+                      disabled={loadState !== 'ready' || refreshing}
+                      onClick={() => setBulkCheckInOpen(true)}
+                      type="button"
+                    >
+                      {copy.bulkCheckIn}
+                    </button>
+                  )}
+                  {canManageQr && (
+                    <button
                       className="admin-button admin-button--quiet receptionist-bulk-qr-button"
                       disabled={loadState !== 'ready' || bulkQrBusy}
                       onClick={() => void generateBulkQrSheet()}
@@ -1454,6 +1466,14 @@ export function ReceptionistWorkspace({
 
       {bulkQrItems !== null && (
         <BulkQrSheet copy={copy} items={bulkQrItems} onClose={() => setBulkQrItems(null)} />
+      )}
+      {bulkCheckInOpen && (
+        <BulkCheckInSheet
+          language={language}
+          onClose={() => setBulkCheckInOpen(false)}
+          onComplete={() => void loadRooms({ silent: true })}
+          rooms={rooms}
+        />
       )}
     </div>
   );

@@ -3,6 +3,7 @@ import type { Server, Socket } from 'socket.io';
 
 import type { TvContext } from './tv.types';
 import { TvRealtimeGateway } from './tv.realtime.gateway';
+import { TvPresenceRegistry } from './tv-presence.registry';
 import type { TvService } from './tv.service';
 
 const context: TvContext = {
@@ -43,7 +44,8 @@ describe('TvRealtimeGateway', () => {
     const service = {
       getContext: vi.fn().mockResolvedValue(context),
     } as unknown as TvService;
-    const gateway = new TvRealtimeGateway(service);
+    const presence = new TvPresenceRegistry();
+    const gateway = new TvRealtimeGateway(service, presence);
     const client = socket('tv_valid');
 
     await gateway.handleConnection(client);
@@ -51,7 +53,11 @@ describe('TvRealtimeGateway', () => {
     expect(service.getContext).toHaveBeenCalledWith('tv_valid');
     expect(client.join).toHaveBeenCalledWith('tv-room:room-302');
     expect(client.data.tvRoomId).toBe('room-302');
+    expect(presence.isOnline('device-1')).toBe(true);
     expect(client.disconnect).not.toHaveBeenCalled();
+
+    gateway.handleDisconnect(client);
+    expect(presence.isOnline('device-1')).toBe(false);
   });
 
   it('disconnects a missing or invalid device credential', async () => {

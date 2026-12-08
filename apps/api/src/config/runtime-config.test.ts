@@ -31,6 +31,22 @@ describe('production runtime configuration', () => {
     expect(validateRuntimeConfig(config)).toBe(config);
   });
 
+  it('rejects an insecure hotel TV gateway token when one is configured', () => {
+    expect(() =>
+      validateRuntimeConfig({
+        NODE_ENV: 'production',
+        APP_ENVIRONMENT: 'production',
+        AUTH_STORE: 'postgres',
+        SESSION_STORE: 'postgres',
+        DATABASE_URL: 'postgresql://api:secret@example.test:5432/room_service',
+        SESSION_SECRET: 'a-session-secret-that-is-longer-than-thirty-two-characters',
+        RELEASE_ID: 'api-test-release',
+        REDIS_URL: 'redis://redis.example.test:6379',
+        TV_WAKE_GATEWAY_TOKEN: 'short',
+      }),
+    ).toThrow('TV_WAKE_GATEWAY_TOKEN must contain at least 32 characters when configured');
+  });
+
   it('does not force PostgreSQL for development and test adapters', () => {
     expect(validateRuntimeConfig({ NODE_ENV: 'development', AUTH_STORE: 'memory' })).toMatchObject({
       NODE_ENV: 'development',

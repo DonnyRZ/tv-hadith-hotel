@@ -146,6 +146,7 @@ export interface ReceptionistCopy {
   vacant: string;
   occupied: string;
   assignGuest: string;
+  bulkCheckIn: string;
   openRoom: string;
   assignGuestTitle: string;
   guestDetails: string;
@@ -958,6 +959,7 @@ export const translations: Record<Language, AuthCopy> = {
       vacant: 'Bo‘sh',
       occupied: 'Band',
       assignGuest: 'Mehmonni biriktirish',
+      bulkCheckIn: 'Guruhni check-in qilish',
       openRoom: 'Xonani ochish',
       assignGuestTitle: 'Mehmonni xonaga biriktirish',
       guestDetails: 'Mehmon ma’lumotlari',
@@ -1495,6 +1497,7 @@ export const translations: Record<Language, AuthCopy> = {
       vacant: 'Свободен',
       occupied: 'Занят',
       assignGuest: 'Назначить гостя',
+      bulkCheckIn: 'Групповой заезд',
       openRoom: 'Открыть номер',
       assignGuestTitle: 'Назначить гостя в номер',
       guestDetails: 'Данные гостя',
@@ -2028,6 +2031,7 @@ export const translations: Record<Language, AuthCopy> = {
       vacant: 'Vacant',
       occupied: 'Occupied',
       assignGuest: 'Assign guest',
+      bulkCheckIn: 'Group check-in',
       openRoom: 'Open room',
       assignGuestTitle: 'Assign guest to room',
       guestDetails: 'Guest details',

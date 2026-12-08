@@ -80,6 +80,10 @@ export function validateRuntimeConfig(config: Record<string, unknown>) {
   if (realtimeEnabled && readString(config, 'REDIS_URL').length === 0) {
     errors.push('REDIS_URL is required when STAFF_REALTIME_ENABLED is true');
   }
+  const wakeGatewayToken = readString(config, 'TV_WAKE_GATEWAY_TOKEN');
+  if (wakeGatewayToken.length > 0 && wakeGatewayToken.length < 32) {
+    errors.push('TV_WAKE_GATEWAY_TOKEN must contain at least 32 characters when configured');
+  }
 
   const configuredPairingTtl = readString(config, 'TV_PAIRING_TTL_SECONDS');
   if (configuredPairingTtl.length > 0) {

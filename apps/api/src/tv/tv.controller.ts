@@ -25,7 +25,9 @@ import { ClaimTvProvisioningDto } from './dto/claim-tv-provisioning.dto';
 import { ListTvDevicesDto } from './dto/list-tv-devices.dto';
 import { PairTvDeviceDto } from './dto/pair-tv-device.dto';
 import { StartTvProvisioningDto } from './dto/start-tv-provisioning.dto';
+import { WakeRoomTvsDto } from './dto/wake-room-tvs.dto';
 import { TvService } from './tv.service';
+import { TvWakeService } from './tv-wake.service';
 
 @Controller('tv')
 export class TvController {
@@ -169,11 +171,14 @@ function inferTvUpdateContentType(
 
 @Controller('receptionist/tv-devices')
 @UseGuards(StaffSessionGuard, PermissionsGuard)
-@RequirePermissions('receptionist:tv:pair')
 export class ReceptionistTvDevicesController {
-  public constructor(private readonly tvService: TvService) {}
+  public constructor(
+    private readonly tvService: TvService,
+    private readonly tvWakeService: TvWakeService,
+  ) {}
 
   @Get()
+  @RequirePermissions('receptionist:tv:pair')
   public list(@Query() query: ListTvDevicesDto) {
     return this.tvService.listDevices({
       page: query.page ?? 1,
@@ -185,18 +190,28 @@ export class ReceptionistTvDevicesController {
 
   @Post('pair')
   @HttpCode(HttpStatus.OK)
+  @RequirePermissions('receptionist:tv:pair')
   public pair(@Body() input: PairTvDeviceDto) {
     return this.tvService.pairDevice(input);
   }
 
+  @Post('wake')
+  @HttpCode(HttpStatus.OK)
+  @RequirePermissions('receptionist:guest:assign')
+  public wakeRooms(@Body() input: WakeRoomTvsDto) {
+    return this.tvWakeService.wakeRooms(input.operationId, input.roomIds);
+  }
+
   @Post(':deviceId/revoke')
   @HttpCode(HttpStatus.OK)
+  @RequirePermissions('receptionist:tv:pair')
   public revoke(@Param('deviceId', new ParseUUIDPipe()) deviceId: string) {
     return this.tvService.revokeDevice(deviceId);
   }
 
   @Post(':deviceId/reset')
   @HttpCode(HttpStatus.OK)
+  @RequirePermissions('receptionist:tv:pair')
   public reset(@Param('deviceId', new ParseUUIDPipe()) deviceId: string) {
     return this.tvService.resetDevice(deviceId);
   }
