@@ -1,22 +1,26 @@
-name: CI
+name: EGI TV production pipeline
 
 on:
-  push:
-    branches:
-      - main
-      - master
   pull_request:
     branches:
       - main
-      - master
+  push:
+    branches:
+      - main
 
 permissions:
   contents: read
 
+concurrency:
+  group: egi-tv-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
-  validate:
+  pr-checks:
+    name: PR checks
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 5
 
     steps:
       - name: Checkout
@@ -36,38 +40,167 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Validate
+      - name: Run mandatory validation
         run: pnpm validate
 
-      - name: Validate Compose configuration
-        run: pnpm infra:config
+      - name: Check production deploy script syntax
+        run: |
+          bash -n infrastructure/deploy/publish-production.sh
+          bash -n infrastructure/deploy/bootstrap-shared-postgres.sh
 
-  tv-android:
+      - name: Validate production Compose configuration
+        run: node tools/check-production-compose.mjs
+
+  verify-pr-source:
+    name: Verify merged PR source
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 2
+    permissions:
+      checks: read
+      contents: read
+      pull-requests: read
+    outputs:
+      pr_created_at: ${{ steps.source.outputs.pr_created_at }}
+      pr_url: ${{ steps.source.outputs.pr_url }}
+      pr_number: ${{ steps.source.outputs.pr_number }}
 
     steps:
       - name: Checkout
         uses: actions/checkout@v6
-
-      - name: Set up Java 17
-        uses: actions/setup-java@v5
         with:
-          distribution: temurin
-          java-version: '17'
+          persist-credentials: false
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
 
-      - name: Install Android build packages
-        # API 37 is currently a preview package and is not on sdkmanager's
-        # stable channel yet.
-        run: sdkmanager "platforms;android-37.0" "build-tools;37.0.0"
+      - name: Require a merged PR into main
+        id: source
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node tools/require-merged-pr.mjs
 
-      - name: Build and test native TV app
-        working-directory: apps/tv-shell
-        run: |
-          chmod +x gradlew
-          ./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:assembleDebugAndroidTest \
-            -PtvTarget=emulator \
-            -PtvApiBaseUrl=http://10.0.2.2:3000/api/v1/
+  build-api:
+    name: Build API image
+    if: github.event_name == 'push'
+    needs: verify-pr-source
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      digest: ${{ steps.image.outputs.digest }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Build and push image
+        id: image
+        uses: ./.github/actions/build-and-push
+        with:
+          image: api
+          dockerfile: infrastructure/docker/api.Dockerfile
+
+  build-staff-web:
+    name: Build Staff Web image
+    if: github.event_name == 'push'
+    needs: verify-pr-source
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      digest: ${{ steps.image.outputs.digest }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Build and push image
+        id: image
+        uses: ./.github/actions/build-and-push
+        with:
+          image: staff-web
+          dockerfile: infrastructure/docker/staff-web.Dockerfile
+
+  build-guest-web:
+    name: Build Guest Web image
+    if: github.event_name == 'push'
+    needs: verify-pr-source
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      digest: ${{ steps.image.outputs.digest }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Build and push image
+        id: image
+        uses: ./.github/actions/build-and-push
+        with:
+          image: guest-web
+          dockerfile: infrastructure/docker/guest-web.Dockerfile
+
+  deploy-production:
+    name: Deploy production to VPS
+    if: github.event_name == 'push'
+    needs:
+      - verify-pr-source
+      - build-api
+      - build-staff-web
+      - build-guest-web
+    runs-on:
+      - self-hosted
+      - Linux
+      - X64
+      - egi-tv-deploy
+    timeout-minutes: 7
+    environment: production
+    concurrency:
+      group: egi-tv-production-deploy
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      packages: read
+      pull-requests: read
+
+    steps:
+      - name: Checkout exact release source
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+
+      - name: Deploy verified images to production
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          RELEASE_SHA: ${{ github.sha }}
+          RELEASE_TAG: sha-${{ github.sha }}
+          PR_CREATED_AT: ${{ needs.verify-pr-source.outputs.pr_created_at }}
+          PR_URL: ${{ needs.verify-pr-source.outputs.pr_url }}
+          API_IMAGE_DIGEST: ${{ needs.build-api.outputs.digest }}
+          STAFF_WEB_IMAGE_DIGEST: ${{ needs.build-staff-web.outputs.digest }}
+          GUEST_WEB_IMAGE_DIGEST: ${{ needs.build-guest-web.outputs.digest }}
+          APP_URL: ${{ vars.APP_URL }}
+        run: bash infrastructure/deploy/publish-production.sh

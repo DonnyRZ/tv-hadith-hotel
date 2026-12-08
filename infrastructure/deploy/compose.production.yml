@@ -1,0 +1,147 @@
+services:
+  api:
+    image: ${API_IMAGE:?API_IMAGE is required}
+    restart: unless-stopped
+    env_file:
+      - ${EGI_TV_API_ENV_FILE:?EGI_TV_API_ENV_FILE is required}
+    environment:
+      NODE_ENV: production
+      APP_ENVIRONMENT: production
+      RELEASE_ID: ${RELEASE_SHA:?RELEASE_SHA is required}
+      AUTH_STORE: postgres
+      SESSION_STORE: postgres
+      STAFF_REALTIME_ENABLED: 'true'
+      PORT: '3000'
+      API_PORT: '3000'
+    extra_hosts:
+      - host.docker.internal:host-gateway
+    networks:
+      - default
+      - backend
+    depends_on:
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_started
+    ports:
+      - 127.0.0.1:${API_HOST_PORT:-4300}:3000
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - fetch('http://127.0.0.1:3000/api/v1/health').then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))
+      interval: 5s
+      timeout: 4s
+      retries: 18
+      start_period: 15s
+    security_opt:
+      - no-new-privileges:true
+
+  redis:
+    image: redis:7.4-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+    restart: unless-stopped
+    env_file:
+      - ${EGI_TV_INFRA_ENV_FILE:?EGI_TV_INFRA_ENV_FILE is required}
+    command:
+      - sh
+      - -ec
+      - exec redis-server --appendonly yes --requirepass "$$REDIS_PASSWORD"
+    expose:
+      - '6379'
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - redis-cli --no-auth-warning -a "$$REDIS_PASSWORD" ping | grep -q PONG
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    networks:
+      - backend
+    security_opt:
+      - no-new-privileges:true
+
+  minio:
+    image: docker.io/pgsty/silo:RELEASE.2026-11-12T00-00-00Z@sha256:c20d112390b9a9ce8c11b8af95ad35bcaa62f4759663c09c936cd8d2b511f329
+    restart: unless-stopped
+    env_file:
+      - ${EGI_TV_INFRA_ENV_FILE:?EGI_TV_INFRA_ENV_FILE is required}
+    command:
+      - server
+      - /data
+      - --address
+      - ':9000'
+      - --console-address
+      - ':9001'
+    expose:
+      - '9000'
+    volumes:
+      - minio-data:/data
+    networks:
+      - backend
+    security_opt:
+      - no-new-privileges:true
+
+  staff-web:
+    image: ${STAFF_WEB_IMAGE:?STAFF_WEB_IMAGE is required}
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      RELEASE_ID: ${RELEASE_SHA:?RELEASE_SHA is required}
+      PORT: '5174'
+      API_PROXY_TARGET: http://api:3000
+      REQUIRE_API_PROXY: 'true'
+    ports:
+      - 127.0.0.1:${STAFF_WEB_HOST_PORT:-4310}:5174
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - fetch('http://127.0.0.1:5174/').then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))
+      interval: 5s
+      timeout: 4s
+      retries: 12
+      start_period: 5s
+    security_opt:
+      - no-new-privileges:true
+
+  guest-web:
+    image: ${GUEST_WEB_IMAGE:?GUEST_WEB_IMAGE is required}
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      RELEASE_ID: ${RELEASE_SHA:?RELEASE_SHA is required}
+      PORT: '5173'
+      API_PROXY_TARGET: http://api:3000
+      REQUIRE_API_PROXY: 'true'
+    ports:
+      - 127.0.0.1:${GUEST_WEB_HOST_PORT:-4320}:5173
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - fetch('http://127.0.0.1:5173/').then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))
+      interval: 5s
+      timeout: 4s
+      retries: 12
+      start_period: 5s
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  redis-data:
+  minio-data:
+
+networks:
+  backend:
+    internal: true
