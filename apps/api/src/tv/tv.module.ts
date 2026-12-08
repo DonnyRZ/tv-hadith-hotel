@@ -8,7 +8,9 @@ import { PostgresTvDeviceRepository } from './postgres-tv-device.repository';
 import { TV_DEVICE_REPOSITORY } from './tv-device.repository';
 import { ReceptionistTvDevicesController, TvController } from './tv.controller';
 import { TvRealtimeGateway } from './tv.realtime.gateway';
+import { TvPresenceRegistry } from './tv-presence.registry';
 import { TvService } from './tv.service';
+import { TvWakeService } from './tv-wake.service';
 import { TvAssignmentEventBridge } from './tv.assignment-event-bridge';
 
 @Module({
@@ -27,7 +29,9 @@ import { TvAssignmentEventBridge } from './tv.assignment-event-bridge';
           : new InMemoryTvDeviceRepository();
       },
     },
+    TvPresenceRegistry,
     TvService,
+    TvWakeService,
     TvRealtimeGateway,
     TvAssignmentEventBridge,
   ],

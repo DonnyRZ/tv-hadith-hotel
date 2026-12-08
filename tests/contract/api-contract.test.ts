@@ -175,18 +175,38 @@ describe('REST API contract scenarios', () => {
     const rooms = operation('/receptionist/rooms', 'get');
     const roomDetail = operation('/receptionist/rooms/{roomId}', 'get');
     const assignment = operation('/receptionist/rooms/{roomId}/guest-assignment', 'post');
+    const bulkAssignment = operation('/receptionist/guest-assignments/bulk', 'post');
     const update = operation('/receptionist/guest-assignments/{assignmentId}', 'patch');
     const checkout = operation('/receptionist/guest-assignments/{assignmentId}/checkout', 'post');
 
-    for (const selectedOperation of [rooms, roomDetail, assignment, update, checkout]) {
+    for (const selectedOperation of [
+      rooms,
+      roomDetail,
+      assignment,
+      bulkAssignment,
+      update,
+      checkout,
+    ]) {
       expect(hasStaffSessionSecurity(selectedOperation)).toBe(true);
       expect(selectedOperation.responses).toHaveProperty('401');
       expect(selectedOperation.responses).toHaveProperty('403');
     }
     expect(assignment.responses).toHaveProperty('201');
+    expect(bulkAssignment.responses).toHaveProperty('200');
     expect(update.responses).toHaveProperty('200');
     expect(checkout.responses).toHaveProperty('200');
     expect(schema('AssignGuestRequest').required).toEqual(['guestName', 'stayDays']);
+    expect(schema('BulkAssignGuestsRequest').properties?.items).toMatchObject({
+      type: 'array',
+      minItems: 1,
+      maxItems: 30,
+    });
+    expect(schema('BulkAssignGuestItem').required).toEqual([
+      'clientRowId',
+      'roomId',
+      'guestName',
+      'stayDays',
+    ]);
     expect(schema('AssignGuestRequest').properties?.stayDays).toMatchObject({
       type: 'integer',
       minimum: 1,
@@ -322,8 +342,9 @@ describe('REST API contract scenarios', () => {
     const pair = operation('/receptionist/tv-devices/pair', 'post');
     const revoke = operation('/receptionist/tv-devices/{deviceId}/revoke', 'post');
     const reset = operation('/receptionist/tv-devices/{deviceId}/reset', 'post');
+    const wake = operation('/receptionist/tv-devices/wake', 'post');
 
-    for (const selectedOperation of [pair, revoke, reset]) {
+    for (const selectedOperation of [pair, revoke, reset, wake]) {
       expect(hasStaffSessionSecurity(selectedOperation)).toBe(true);
       expect(selectedOperation.responses).toHaveProperty('401');
       expect(selectedOperation.responses).toHaveProperty('403');
@@ -337,6 +358,13 @@ describe('REST API contract scenarios', () => {
     expect(schema('PairTvDeviceRequest').properties?.pairingCode).toMatchObject({
       pattern: '^[0-9]{6}$',
     });
+    expect(schema('WakeRoomTvsRequest').properties?.roomIds).toMatchObject({
+      type: 'array',
+      minItems: 1,
+      maxItems: 30,
+      uniqueItems: true,
+    });
+    expect(schema('TvWakeRoomStatus').enum).toContain('WAKE_SIGNAL_SENT');
     expect(schema('TvContext').properties?.stay).toMatchObject({
       nullable: true,
       allOf: [{ $ref: '#/components/schemas/GuestStay' }],

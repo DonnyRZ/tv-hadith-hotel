@@ -14,8 +14,8 @@ Swagger Editor.
 | Department dashboards | `/department/requests` |
 | Confirm and Done workflow | `/department/requests/{requestId}/confirm`, `/department/requests/{requestId}/done` |
 | Room Manager monitoring | `/room-manager/requests` |
-| Receptionist guest assignment and QR access | `/receptionist/rooms`, `/receptionist/guest-assignments`, `/receptionist/rooms/{roomId}/guest-access-token` |
-| Smart TV provisioning and self-update metadata | `/tv/provisioning/start`, `/tv/provisioning/claim`, `/tv/update-manifest`, `/receptionist/tv-devices/pair`, `/receptionist/tv-devices/{deviceId}/revoke` |
+| Receptionist guest assignment and QR access | `/receptionist/rooms`, `/receptionist/guest-assignments`, `/receptionist/guest-assignments/bulk`, `/receptionist/rooms/{roomId}/guest-access-token` |
+| Smart TV provisioning, wake, and self-update metadata | `/tv/provisioning/start`, `/tv/provisioning/claim`, `/tv/update-manifest`, `/receptionist/tv-devices/pair`, `/receptionist/tv-devices/wake`, `/receptionist/tv-devices/{deviceId}/revoke` |
 | Menu/service management | `/management/menu-items` |
 | Staff session authentication | `/auth/staff/login`, `/auth/staff/logout`, `/auth/me` |
 | Superadmin staff management | `/management/users`, `/management/roles` |

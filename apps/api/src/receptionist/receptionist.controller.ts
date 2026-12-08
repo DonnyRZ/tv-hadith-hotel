@@ -18,6 +18,7 @@ import type { PublicStaffUser } from '../auth/auth.types';
 import { PermissionsGuard } from '../auth/guards/permissions.guard';
 import { StaffSessionGuard } from '../auth/guards/staff-session.guard';
 import { AssignGuestDto } from './dto/assign-guest.dto';
+import { BulkAssignGuestsDto } from './dto/bulk-assign-guests.dto';
 import { ListFolioOrdersDto } from './dto/list-folio-orders.dto';
 import { ListReceptionistRoomsDto } from './dto/list-receptionist-rooms.dto';
 import { UpdateGuestAssignmentDto } from './dto/update-guest-assignment.dto';
@@ -77,6 +78,16 @@ export class ReceptionistController {
     @CurrentStaff() staff: PublicStaffUser,
   ) {
     return this.receptionistService.assignGuest(roomId, input, staff);
+  }
+
+  @Post('guest-assignments/bulk')
+  @HttpCode(HttpStatus.OK)
+  @RequirePermissions('receptionist:guest:assign')
+  public bulkAssignGuests(
+    @Body() input: BulkAssignGuestsDto,
+    @CurrentStaff() staff: PublicStaffUser,
+  ) {
+    return this.receptionistService.bulkAssignGuests(input, staff);
   }
 
   @Patch('guest-assignments/:assignmentId')

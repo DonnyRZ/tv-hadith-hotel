@@ -552,6 +552,38 @@ paths:
         '410':
           $ref: '#/components/responses/PairingExpired'
 
+  /receptionist/tv-devices/wake:
+    post:
+      tags: [Receptionist]
+      operationId: requestTvWake
+      summary: Request Wake-on-LAN for checked-in room TVs
+      description: |
+        A receptionist can request a wake signal only for rooms with an active
+        guest assignment and a claimed paired TV. A successful packet send is
+        not confirmation that the TV powered on. Wake failure does not affect
+        guest check-in.
+      security:
+        - StaffSession: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WakeRoomTvsRequest'
+      responses:
+        '200':
+          description: Per-room wake signal status.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WakeRoomTvsResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
   /receptionist/tv-devices/{deviceId}/revoke:
     post:
       tags: [Receptionist]
@@ -988,6 +1020,37 @@ paths:
           $ref: '#/components/responses/ResourceNotFound'
         '409':
           $ref: '#/components/responses/RoomAssignmentConflict'
+
+  /receptionist/guest-assignments/bulk:
+    post:
+      tags: [Receptionist]
+      operationId: bulkAssignGuests
+      summary: Check in up to 30 guests to distinct rooms
+      description: |
+        Each row succeeds or fails independently. Existing room assignment
+        events are published for successful rows; a conflict in one room does
+        not cancel successful check-ins in other rooms.
+      security:
+        - StaffSession: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BulkAssignGuestsRequest'
+      responses:
+        '200':
+          description: Per-room check-in results.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BulkAssignGuestsResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
 
   /receptionist/guest-assignments/{assignmentId}:
     patch:
@@ -3111,6 +3174,60 @@ components:
         pairedAt:
           type: string
           format: date-time
+    WakeRoomTvsRequest:
+      type: object
+      required: [operationId, roomIds]
+      properties:
+        operationId:
+          type: string
+          format: uuid
+        roomIds:
+          type: array
+          minItems: 1
+          maxItems: 30
+          uniqueItems: true
+          items:
+            type: string
+            format: uuid
+    TvWakeRoomStatus:
+      type: string
+      enum:
+        - ALREADY_ONLINE
+        - NOT_CHECKED_IN
+        - NO_PAIRED_TV
+        - GATEWAY_NOT_CONFIGURED
+        - WAKE_SIGNAL_SENT
+        - DEVICE_NOT_CONFIGURED
+        - DEVICE_UNREACHABLE
+        - GATEWAY_UNAVAILABLE
+    WakeRoomTvResult:
+      type: object
+      required: [roomId, roomNumber, deviceId, status]
+      properties:
+        roomId:
+          type: string
+          format: uuid
+        roomNumber:
+          type: string
+          nullable: true
+        deviceId:
+          type: string
+          format: uuid
+          nullable: true
+        status:
+          $ref: '#/components/schemas/TvWakeRoomStatus'
+    WakeRoomTvsResponse:
+      type: object
+      required: [operationId, items]
+      properties:
+        operationId:
+          type: string
+          format: uuid
+        items:
+          type: array
+          maxItems: 30
+          items:
+            $ref: '#/components/schemas/WakeRoomTvResult'
     ResetTvDeviceResponse:
       type: object
       required: [deviceId, status, pairingExpiresAt]
@@ -3970,6 +4087,89 @@ components:
           minimum: 1
           maximum: 365
           example: 3
+    BulkAssignGuestsRequest:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          minItems: 1
+          maxItems: 30
+          items:
+            $ref: '#/components/schemas/BulkAssignGuestItem'
+    BulkAssignGuestItem:
+      type: object
+      required: [clientRowId, roomId, guestName, stayDays]
+      properties:
+        clientRowId:
+          type: string
+          format: uuid
+        roomId:
+          type: string
+          format: uuid
+        guestName:
+          type: string
+          minLength: 1
+          maxLength: 200
+        stayDays:
+          type: integer
+          minimum: 1
+          maximum: 365
+    BulkAssignGuestsResponse:
+      type: object
+      required: [items, assignedCount, failedCount]
+      properties:
+        items:
+          type: array
+          maxItems: 30
+          items:
+            oneOf:
+              - $ref: '#/components/schemas/BulkAssignedGuestResult'
+              - $ref: '#/components/schemas/BulkFailedGuestResult'
+        assignedCount:
+          type: integer
+          minimum: 0
+          maximum: 30
+        failedCount:
+          type: integer
+          minimum: 0
+          maximum: 30
+    BulkAssignedGuestResult:
+      type: object
+      required: [clientRowId, roomId, status, assignment]
+      properties:
+        clientRowId:
+          type: string
+          format: uuid
+        roomId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [ASSIGNED]
+        assignment:
+          $ref: '#/components/schemas/GuestAssignment'
+    BulkFailedGuestResult:
+      type: object
+      required: [clientRowId, roomId, status, error]
+      properties:
+        clientRowId:
+          type: string
+          format: uuid
+        roomId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [FAILED]
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+            message:
+              type: string
     UpdateGuestAssignmentRequest:
       type: object
       required: [guestName]

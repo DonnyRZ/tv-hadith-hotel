@@ -137,6 +137,24 @@ On first launch the TV displays a short pairing code. A Receptionist maps that
 code to a room; the TV then saves the issued credential and loads its room
 context.
 
+## Room welcome and standby wake
+
+For a room welcome after check-in, install the app on the TV and select EGI TV
+as the device's Home app (or configure it as the Home app through the hotel's
+managed kiosk setup). Android TV decides which Home app launches after power-on
+or restart; adding a Home intent filter makes EGI TV selectable but does not
+silently override the current launcher. The app refreshes the active room
+assignment when its realtime connection is available and loads the current
+assignment again when it starts.
+
+Check-in can optionally request a Wake-on-LAN signal through the hotel's local
+TV wake gateway. The gateway only reports that it sent a packet. It cannot
+confirm that a particular TV woke, that Android selected EGI TV as Home, or
+that the welcome screen appeared. Wake-on-LAN behavior and auto-launch are
+untested on the hotel's actual TV models; follow
+[`tv-remote-wake-runbook.md`](../../Docs/tv-remote-wake-runbook.md) for the
+hardware acceptance check before enabling this workflow for real guests.
+
 Capture the pilot hardware gate before release:
 
 ```powershell

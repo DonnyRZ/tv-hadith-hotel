@@ -8,6 +8,7 @@ import { UNIT_CODES } from '../rbac/rbac.types';
 import { REQUEST_REPOSITORY } from '../requests/request.repository';
 import type { RequestRepository } from '../requests/request.repository';
 import type { AssignGuestDto } from './dto/assign-guest.dto';
+import type { BulkAssignGuestsDto } from './dto/bulk-assign-guests.dto';
 import type { ListFolioOrdersDto } from './dto/list-folio-orders.dto';
 import type { ListReceptionistRoomsDto } from './dto/list-receptionist-rooms.dto';
 import type { UpdateGuestAssignmentDto } from './dto/update-guest-assignment.dto';
@@ -192,6 +193,57 @@ export class ReceptionistService {
       this.rethrowMutationError(error);
       throw error;
     }
+  }
+
+  public async bulkAssignGuests(input: BulkAssignGuestsDto, staff: PublicStaffUser) {
+    const items = await Promise.all(
+      input.items.map(async (row) => {
+        try {
+          const assignment = await this.assignGuest(
+            row.roomId,
+            { guestName: row.guestName, stayDays: row.stayDays },
+            staff,
+          );
+          return {
+            clientRowId: row.clientRowId,
+            roomId: row.roomId,
+            status: 'ASSIGNED' as const,
+            assignment,
+          };
+        } catch (error) {
+          if (
+            !(error instanceof ApiException) ||
+            error.getStatus() >= HttpStatus.INTERNAL_SERVER_ERROR
+          ) {
+            throw error;
+          }
+          const response = error.getResponse();
+          const body =
+            typeof response === 'object' && response !== null
+              ? (response as { code?: unknown; message?: unknown })
+              : null;
+          return {
+            clientRowId: row.clientRowId,
+            roomId: row.roomId,
+            status: 'FAILED' as const,
+            error: {
+              code: typeof body?.code === 'string' ? body.code : 'ASSIGNMENT_FAILED',
+              message:
+                typeof body?.message === 'string'
+                  ? body.message
+                  : 'The guest could not be assigned to this room.',
+            },
+          };
+        }
+      }),
+    );
+
+    const assignedCount = items.filter((item) => item.status === 'ASSIGNED').length;
+    return {
+      items,
+      assignedCount,
+      failedCount: items.length - assignedCount,
+    };
   }
 
   public async updateGuestAssignment(

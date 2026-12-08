@@ -14,6 +14,8 @@ describe('receptionist guest assignment API', () => {
     process.env.AUTH_STORE = 'memory';
     process.env.SESSION_STORE = 'memory';
     process.env.SESSION_SECRET = 'receptionist-test-session-secret-that-is-long-enough';
+    process.env.TV_WAKE_GATEWAY_URL = '';
+    process.env.TV_WAKE_GATEWAY_TOKEN = '';
 
     app = await createApplication();
     await app.init();
@@ -173,6 +175,86 @@ describe('receptionist guest assignment API', () => {
       .post(`/api/v1/receptionist/rooms/${roomIdForNumber('402')}/guest-assignment`)
       .send({ guestName: 'Guest', stayDays: 1 })
       .expect(403);
+  });
+
+  it('bulk checks in thirty guests and reports a room conflict without cancelling other rows', async () => {
+    const receptionist = await login();
+    const rows = Array.from({ length: 30 }, (_, index) => {
+      const roomNumber = String(201 + index);
+      return {
+        clientRowId: randomUUID(),
+        roomId: roomIdForNumber(roomNumber),
+        guestName: `Group Guest ${index + 1}`,
+        stayDays: 2,
+      };
+    });
+
+    const assigned = await receptionist
+      .post('/api/v1/receptionist/guest-assignments/bulk')
+      .send({ items: rows })
+      .expect(200);
+    expect(assigned.body).toMatchObject({ assignedCount: 30, failedCount: 0 });
+    expect(assigned.body.items).toHaveLength(30);
+    expect(assigned.body.items[0]).toMatchObject({
+      clientRowId: rows[0]?.clientRowId,
+      status: 'ASSIGNED',
+      assignment: { room: { number: '201' }, guestName: 'Group Guest 1' },
+    });
+
+    const partial = await receptionist
+      .post('/api/v1/receptionist/guest-assignments/bulk')
+      .send({
+        items: [
+          { ...rows[0], guestName: 'Retry Guest' },
+          {
+            clientRowId: randomUUID(),
+            roomId: roomIdForNumber('231'),
+            guestName: 'Independent Guest',
+            stayDays: 1,
+          },
+        ],
+      })
+      .expect(200);
+    expect(partial.body).toMatchObject({ assignedCount: 1, failedCount: 1 });
+    expect(partial.body.items[0]).toMatchObject({
+      status: 'FAILED',
+      error: { code: 'ROOM_ASSIGNMENT_CONFLICT' },
+    });
+    expect(partial.body.items[1]).toMatchObject({
+      status: 'ASSIGNED',
+      assignment: { room: { number: '231' }, guestName: 'Independent Guest' },
+    });
+
+    await receptionist
+      .post('/api/v1/receptionist/guest-assignments/bulk')
+      .send({
+        items: Array.from({ length: 31 }, (_, index) => ({
+          ...rows[index % rows.length],
+          clientRowId: randomUUID(),
+          roomId: roomIdForNumber(String(201 + index)),
+        })),
+      })
+      .expect(400);
+
+    await receptionist
+      .post('/api/v1/receptionist/guest-assignments/bulk')
+      .send({
+        items: [
+          {
+            clientRowId: randomUUID(),
+            roomId: roomIdForNumber('232'),
+            guestName: 'First Guest',
+            stayDays: 2,
+          },
+          {
+            clientRowId: randomUUID(),
+            roomId: roomIdForNumber('232'),
+            guestName: 'Second Guest',
+            stayDays: 2,
+          },
+        ],
+      })
+      .expect(400);
   });
 
   it('returns a read-only all-unit folio and isolates it from past and future assignments', async () => {
@@ -356,5 +438,64 @@ describe('receptionist guest assignment API', () => {
       welcome: { guestName: null, personalized: false, message: 'Welcome' },
       stay: null,
     });
+  });
+
+  it('returns explicit wake status for unconfigured, unpaired, and unassigned rooms', async () => {
+    const receptionist = await login();
+    const roomId = roomIdForNumber('405');
+    const installationId = 'receptionist-tv-wake-test';
+    const start = await request(app.getHttpServer())
+      .post('/api/v1/tv/provisioning/start')
+      .send({
+        installationId,
+        appVersion: '0.1.0-test',
+        deviceModel: 'Reference Google TV',
+        androidApiLevel: 36,
+      })
+      .expect(200);
+
+    await receptionist
+      .post('/api/v1/receptionist/tv-devices/pair')
+      .send({ pairingCode: start.body.pairingCode, roomId, roomNumber: '405' })
+      .expect(200);
+    await request(app.getHttpServer())
+      .post('/api/v1/tv/provisioning/claim')
+      .send({ pairingCode: start.body.pairingCode, installationId })
+      .expect(200);
+    await receptionist
+      .post(`/api/v1/receptionist/rooms/${roomId}/guest-assignment`)
+      .send({ guestName: 'Wake Workflow Guest', stayDays: 2 })
+      .expect(201);
+    await receptionist
+      .post(`/api/v1/receptionist/rooms/${roomIdForNumber('407')}/guest-assignment`)
+      .send({ guestName: 'No TV Guest', stayDays: 2 })
+      .expect(201);
+
+    const wake = await receptionist
+      .post('/api/v1/receptionist/tv-devices/wake')
+      .send({
+        operationId: randomUUID(),
+        roomIds: [roomId, roomIdForNumber('406'), roomIdForNumber('407')],
+      })
+      .expect(200);
+    expect(wake.body.items).toEqual([
+      expect.objectContaining({ roomId, roomNumber: '405', status: 'GATEWAY_NOT_CONFIGURED' }),
+      expect.objectContaining({ roomId: roomIdForNumber('406'), status: 'NOT_CHECKED_IN' }),
+      expect.objectContaining({
+        roomId: roomIdForNumber('407'),
+        roomNumber: '407',
+        status: 'NO_PAIRED_TV',
+      }),
+    ]);
+
+    const cafe = request.agent(app.getHttpServer());
+    await cafe
+      .post('/api/v1/auth/staff/login')
+      .send({ email: 'cafe@hadith-hotel.com', password: 'password' })
+      .expect(200);
+    await cafe
+      .post('/api/v1/receptionist/tv-devices/wake')
+      .send({ operationId: randomUUID(), roomIds: [roomId] })
+      .expect(403);
   });
 });
