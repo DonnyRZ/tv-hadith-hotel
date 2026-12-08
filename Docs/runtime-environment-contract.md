@@ -12,7 +12,7 @@ production client:
 ```text
 Staff Web browser -- same-origin /api/v1 --> Staff Web proxy --API_PROXY_TARGET--> API --+--> PostgreSQL
 Guest Web browser -- same-origin /api/v1 --> Guest Web proxy --API_PROXY_TARGET--> API --+--> MinIO
-EGI TV release ---------------- HTTPS API base URL -------------------------------> API
+TV application ---------------- HTTPS API base URL -------------------------------> API
 ```
 
 `API_PROXY_TARGET` is the API origin only, for example
@@ -32,14 +32,16 @@ APP_ENVIRONMENT=production
 RELEASE_ID=<immutable-api-release-id>
 AUTH_STORE=postgres
 SESSION_STORE=postgres
-DATABASE_URL=<Railway PostgreSQL URL>
+DATABASE_URL=<shared PostgreSQL URL>
 SESSION_SECRET=<at-least-32-character-secret>
 STAFF_REALTIME_ENABLED=true
-REDIS_URL=<Railway Redis URL>
+REDIS_URL=<shared Redis URL>
 ```
 
 The API may also require the configured MinIO variables documented in
-`.env.example`. `TV_PAIRING_TTL_SECONDS`, when present, must be an integer from
+`.env.example`. In production the API runtime file is kept on the VPS at
+`/var/www/egi-tv/shared/api.env` with mode `0600`; it is not committed or stored
+as a GitHub variable. `TV_PAIRING_TTL_SECONDS`, when present, must be an integer from
 60 through 3600; the default is 600 seconds. The API refuses to start in
 production when either auth or session storage is `memory`, when PostgreSQL is
 missing, or when the release/environment identity is missing.

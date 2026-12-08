@@ -23,8 +23,9 @@ The day-to-day APK policy is in
 The self-update decision and publish procedure are in
 [`tv-self-update-research.md`](../../Docs/tv-self-update-research.md) and
 [`tv-self-update-runbook.md`](../../Docs/tv-self-update-runbook.md).
-The automated signed-release pipeline is defined in
-[`tv-release-automation.md`](../../Docs/tv-release-automation.md).
+The production API and web services are deployed by the pipeline in
+[`tv-release-automation.md`](../../Docs/tv-release-automation.md). That pipeline
+does not publish Android APK updates.
 
 The updater is available from the visible **Updates** action in the header,
 after **Selection**, on every main-shell screen. Opening or reopening the app
@@ -34,13 +35,10 @@ worker checks quietly every six hours and only stages verified APKs; Android
 still requires its own installer confirmation on an unmanaged TV.
 
 For self-update operation, also follow
-[`tv-self-update-runbook.md`](../../Docs/tv-self-update-runbook.md). The normal
-release path is a protected `tv-v<semver>-code<number>` tag. GitHub Actions
-builds only the signed `release` variant, publishes an immutable object into
-private MinIO through the API bridge,
-promotes the exact manifest through a project-scoped Railway token, and
-verifies the API plus same-origin web proxies before the feed is active. A
-normal push to `main` does not create a production APK.
+[`tv-self-update-runbook.md`](../../Docs/tv-self-update-runbook.md). The feed
+stays disabled until the production HTTPS API domain and immutable APK storage
+are confirmed. Preserve the existing package and signing key for every future
+APK update.
 
 ## Architecture
 
@@ -97,10 +95,12 @@ The generated certificate fingerprint is the signing identity to retain for
 future updates and, when requested by the distribution registration flow, to
 associate with the package. No key or payment secret belongs in the repository.
 
-For the normal release path, do not run this command manually. Create a
-protected tag such as `tv-v0.4.9-code14` and let the `EGI TV Release` GitHub
-Actions workflow build and verify the signed artifact. The manual command is a
-recovery path only; see [`tv-release-automation.md`](../../Docs/tv-release-automation.md).
+The current production pipeline deploys the API and web services; it does not
+build or publish Android APK updates. Keep the feed disabled until the
+production API URL and immutable artifact location are confirmed. See
+[`tv-release-automation.md`](../../Docs/tv-release-automation.md) and the
+[`TV self-update runbook`](../../Docs/tv-self-update-runbook.md) before a future
+signed APK release.
 
 ## Install the signed release on a TV
 

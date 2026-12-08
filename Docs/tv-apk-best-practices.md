@@ -68,7 +68,7 @@ Contoh command dari root repository:
 
 ```powershell
 .\tools\tv\package-tv.ps1 `
-  -ApiBaseUrl https://api-production-505c.up.railway.app/api/v1/ `
+  -ApiBaseUrl https://<confirmed-production-api-domain>/api/v1/ `
   -VersionCode <next-version-code> `
   -PreviousVersionCode <installed-production-version-code> `
   -VersionName <release-version>

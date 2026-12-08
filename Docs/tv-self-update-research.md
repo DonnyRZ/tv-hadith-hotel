@@ -63,7 +63,7 @@ is intentionally disabled until the first immutable APK location is prepared:
   `TV_UPDATE_MIN_SUPPORTED_VERSION_CODE`.
 - The API validates an enabled feed at startup in production. A partial,
   non-HTTPS, temporary-query-string, or wrong-certificate feed fails closed.
-- The APK is not stored on the Railway API container. Use immutable S3/
+- The APK is not bundled with the API container. Use immutable S3/
   MinIO-compatible storage or a release CDN and publish the exact checksum.
 - The Android client checks at launch/resume with a six-hour cooldown, keeps
   guest use available while downloading, and only offers an APK after all
@@ -74,27 +74,17 @@ is intentionally disabled until the first immutable APK location is prepared:
 
 ## Release sequence
 
-1. Create a protected tag such as `tv-v0.4.8-code12`. The `EGI TV Release`
-   GitHub Actions workflow is the normal builder; it runs source validation,
-   loads the encrypted production signing secret, and verifies the known
-   certificate fingerprint. `tools/tv/package-tv-from-custody.ps1` remains the
-   local recovery path only.
-2. The workflow records the generated APK SHA-256 and release manifest as a
-   named artifact.
-3. When automatic publishing is enabled, the workflow uploads the APK to
-   immutable HTTPS storage using a versioned path. It never overwrites an APK
-   after publishing its checksum.
-4. After protected promotion approval, the workflow configures the exact
-   `TV_UPDATE_*` variables on the API and waits until the API serves the same
-   version, URL, and checksum.
-5. The workflow verifies the public object and the production API feed before
-   the release is considered publishable.
-6. Enable the feed for a single pilot TV. Confirm the installer shows an update
-   rather than a new application, and verify pairing, room context, guest
-   requests, and restart behavior.
-7. Roll out the same artifact to the remaining TVs. Keep the previous APK and
-   manifest for recovery; a rollback after a higher `versionCode` requires a
-   new hotfix with an even higher code.
+The current GitHub pipeline deploys only the API and web services. It does not
+build or publish APKs. Before adding APK publication back, confirm the
+production HTTPS API domain, immutable artifact storage path, and access policy.
+Then use the controlled signing custody described in
+[`tv-self-update-runbook.md`](tv-self-update-runbook.md), publish one immutable
+APK, verify its checksum and certificate through the API, and pilot it on one
+TV before fleet rollout. Keep the feed disabled until each step passes.
+
+The production signing certificate must remain unchanged. Android rejects a
+lower `versionCode`, so a rollback after publishing a higher code requires a
+new hotfix with an even higher code.
 
 ## Remaining operational limitation
 

@@ -4,10 +4,9 @@ This document is mandatory for IT/support. Diagnose using the response status,
 stable error code, request ID, and environment identity. Pairing codes and TV
 credentials are secrets and must not be logged or copied into tickets.
 
-Release owners must also follow [TV release automation](tv-release-automation.md)
-and [the release checklist](tv-release-checklist.md). Routine release promotion
-uses the protected GitHub workflow and project-scoped Railway token; it must not
-depend on a browser login from an operator workstation.
+Release owners must also follow [the production pipeline](tv-release-automation.md)
+and [the release checklist](tv-release-checklist.md). Production deploys come
+from PRs merged into `main`; the runner reads application secrets from the VPS.
 
 ## Decision table
 
@@ -22,7 +21,7 @@ depend on a browser login from an operator workstation.
 | 409 | `PAIRING_CODE_ALREADY_USED` | A one-time code was already paired or claimed. | Open a fresh TV pairing session. |
 | 410 | `PAIRING_CODE_EXPIRED` | The ten-minute TTL elapsed. | Open a fresh code and enter it promptly. |
 | 405 | `STAFF_API_PROXY_MISSING` or HTML | Staff Web is serving static files instead of proxying `/api/v1`. | Stop rollout; set `API_PROXY_TARGET` to the API origin and `REQUIRE_API_PROXY=true`, then redeploy. |
-| 502 | `API_PROXY_UNAVAILABLE` | Staff proxy cannot reach the API. | Check API service, DNS, HTTPS, and Railway health; do not switch to a laptop API. |
+| 502 | `API_PROXY_UNAVAILABLE` | Staff proxy cannot reach the API. | Check the API container, DNS, HTTPS, and reverse-proxy route; do not switch to a laptop API. |
 | 0 | `STAFF_API_UNREACHABLE` | Browser could not reach Staff Web/API. | Check operator network and service availability. |
 
 Unknown codes are not permission to retry blindly. Preserve the technical

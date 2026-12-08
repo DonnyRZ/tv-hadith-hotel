@@ -11,7 +11,8 @@ param(
     [Parameter(Mandatory = $true)]
     [string] $VersionName,
 
-    [string] $ApiBaseUrl = 'https://api-production-505c.up.railway.app/api/v1/',
+    [Parameter(Mandatory = $true)]
+    [string] $ApiBaseUrl,
 
     [string] $SigningCustodyDirectory = '',
 
@@ -21,6 +22,12 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+
+$apiUri = $null
+if (-not [Uri]::TryCreate($ApiBaseUrl, [UriKind]::Absolute, [ref] $apiUri) -or
+    $apiUri.Scheme -ne 'https' -or $apiUri.Query -or $apiUri.Fragment) {
+    throw 'ApiBaseUrl must be the confirmed HTTPS production API URL without a query or fragment.'
+}
 
 $repositoryRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $defaultCustodyDirectory = 'C:\IT\hadith-hotel-secrets\tv-release'

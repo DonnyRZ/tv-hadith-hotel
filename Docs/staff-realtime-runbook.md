@@ -82,7 +82,7 @@ Common failures:
 | Symptom | Likely cause | Action |
 | --- | --- | --- |
 | `405` or HTML from `/api/v1/health` | Static server is not proxying | Set the API origin and `REQUIRE_API_PROXY=true`; rerun preflight. |
-| `502` from Staff Web | API origin unavailable | Check API health, DNS, HTTPS, and Railway service status. |
+| `502` from Staff Web | API origin unavailable | Check API health, DNS, HTTPS, and the VPS API container/reverse-proxy status. |
 | Reconnecting forever in production | Redis or WebSocket proxy unavailable | Check `REDIS_URL`, API readiness, and `/socket.io` upgrade forwarding. |
 | Only one API instance receives updates | Redis adapter not shared | Verify every instance uses the same Redis URL and restart after correction. |
 | Dashboard shows old data after reconnect | Missed event or failed REST refresh | Check network/API response; the next successful REST refresh is authoritative. |

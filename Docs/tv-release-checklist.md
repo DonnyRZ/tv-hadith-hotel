@@ -35,8 +35,7 @@ packages impossible.
 
 ## Build identity and API
 
-- [ ] For a normal release, the protected `EGI TV Release` workflow is used
-      from a tag such as `tv-v0.4.8-code12`; local packaging is recovery-only.
+- [ ] The API and web production stack was deployed by the `main` PR pipeline.
 - [ ] Package name is exactly `com.roomservice.tv`.
 - [ ] Build variant is `release`; no debug APK is handed to an operator.
 - [ ] Version code is greater than the installed production version.
@@ -47,15 +46,14 @@ packages impossible.
 - [ ] Staff Web and TV use the same canonical production API.
 - [ ] If self-update is enabled, the immutable APK URL, SHA-256, and certificate
       in `/tv/update-manifest` match the release artifact exactly.
-- [ ] Release tag is protected, comes from `main`, and uses the format
-      `tv-v<semver>-code<number>`.
-- [ ] The workflow artifact contains the APK, checksum, release record, and
-      update manifest for the same commit SHA and release ID.
+- [ ] No new APK is distributed until its HTTPS API URL and immutable artifact
+      storage have been confirmed for production.
 
 Build from the repository root using the protected custody wrapper:
 
 ```powershell
 .\tools\tv\package-tv-from-custody.ps1 `
+  -ApiBaseUrl https://<confirmed-production-api-domain>/api/v1/ `
   -VersionCode <higher-than-installed> `
   -PreviousVersionCode <installed-production-version> `
   -VersionName <release-version>
@@ -63,8 +61,9 @@ Build from the repository root using the protected custody wrapper:
 
 The packaging script must fail if the key is missing, the URL is not HTTPS,
 the package is not the stable package, or the certificate does not match.
-The automated equivalent and its required GitHub environments are documented
-in [`tv-release-automation.md`](tv-release-automation.md).
+The current production pipeline deploys the API and web images from `main`.
+It does not publish Android APK updates. See
+[`tv-release-automation.md`](tv-release-automation.md) for the production flow.
 
 ## Artifact evidence
 
@@ -86,10 +85,8 @@ in [`tv-release-automation.md`](tv-release-automation.md).
 - [ ] `pnpm verify:deployment` passes.
 - [ ] When the self-update feed is enabled, `pnpm verify:deployment` passes
       with `--require-tv-update` and confirms the immutable APK is reachable.
-- [ ] The release workflow's production verification passes through both
-      Staff Web and Guest Web, including the Socket.IO proxy handshake.
-- [ ] `tv-production-update` contains the project-scoped `RAILWAY_TOKEN`, API
-      service ID, project ID, `TV_STAFF_WEB_URL`, and `TV_GUEST_WEB_URL`.
+- [ ] The production deploy summary reports healthy API, Staff Web, and Guest
+      Web services at the same release ID.
 - [ ] Unauthenticated Staff Web API requests return JSON `401`; no request
   returns `405` or static HTML.
 

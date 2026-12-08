@@ -75,20 +75,28 @@ The default local ports are:
 - Prometheus: 9090.
 - Loki: 3100.
 
-## Railway deployment
+## Production deployment
 
-Railway deployment uses the `EBI-TV` project and its `production` environment.
-The API, Staff Web, and Guest Web are separate services built from the
-`infrastructure/docker` Dockerfiles. Hosted services use Railway's generated
-domains and injected `PORT`; the local ports above do not become production
-configuration.
+Production uses the VPS and one GitHub production environment. Feature branches
+open PRs directly to `main`; the mandatory CI checks run before merge. A merge
+to `main` builds the API, Staff Web, and Guest Web images once, publishes
+commit-pinned images to GitHub Container Registry, and deploys those exact image
+digests through the self-hosted runner labeled `egi-tv-deploy`.
 
-The production API must use PostgreSQL through `AUTH_STORE=postgres` and
-`SESSION_STORE=postgres`. `DATABASE_URL` is a Railway secret and must be entered
-directly into the API service. Development fixtures, seed passwords, and dummy
-orders must not be configured in production. The existing database project is
-an external dependency and is not managed by this repository or by the
-`EBI-TV` Railway project.
+The VPS keeps runtime settings outside Git at
+`/var/www/egi-tv/shared/api.env` with mode `0600`. The deploy job uses the
+automatic GitHub token to pull images; it does not store application or VPS
+passwords in GitHub. Set the non-secret `APP_URL` once in the GitHub
+`production` environment after the production domain is confirmed. The runtime
+must use PostgreSQL through `AUTH_STORE=postgres` and `SESSION_STORE=postgres`;
+the shared database is external to the application containers and is not
+created, reset, or replaced by this pipeline.
+
+The workflow checks the app through its local VPS ports on every deploy and
+checks the public Staff Web URL when `APP_URL` is configured. It serializes
+production releases, verifies the pushed image digests and source commit, and
+restores the last healthy image set if the new release fails its health checks.
+It does not run database migrations automatically.
 
 Mandatory operational references:
 
@@ -108,7 +116,7 @@ The API can be started with `pnpm --filter @room-service/api dev` after copying
 on macOS/Linux. The TV installation and hardware gate are documented in
 `apps/tv-shell/README.md`.
 
-Production TV releases are built by the protected `EGI TV Release` GitHub
-Actions workflow from tags such as `tv-v0.4.8-code12`; see
-[`Docs/tv-release-automation.md`](Docs/tv-release-automation.md). The local
-custody wrapper is retained only as a recovery path.
+The previous tag-based Android APK publishing flow has been removed with the
+legacy hosted-service pipeline. TV self-update remains disabled until its
+production HTTPS domain and artifact storage route are confirmed; see
+[`Docs/tv-self-update-runbook.md`](Docs/tv-self-update-runbook.md).
