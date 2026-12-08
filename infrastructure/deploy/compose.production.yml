@@ -39,7 +39,7 @@ services:
       - no-new-privileges:true
 
   redis:
-    image: redis:7.4-alpine
+    image: redis:7.4-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
     restart: unless-stopped
     env_file:
       - ${EGI_TV_INFRA_ENV_FILE:?EGI_TV_INFRA_ENV_FILE is required}
@@ -64,7 +64,7 @@ services:
       - no-new-privileges:true
 
   minio:
-    image: minio/minio:RELEASE.2025-04-22T22-12-26Z
+    image: docker.io/pgsty/silo:RELEASE.2026-11-12T00-00-00Z@sha256:c20d112390b9a9ce8c11b8af95ad35bcaa62f4759663c09c936cd8d2b511f329
     restart: unless-stopped
     env_file:
       - ${EGI_TV_INFRA_ENV_FILE:?EGI_TV_INFRA_ENV_FILE is required}

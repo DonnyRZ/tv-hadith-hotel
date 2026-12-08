@@ -71,8 +71,12 @@ describe('EGI TV production pipeline', () => {
     expect(compose).toContain('condition: service_healthy');
     expect(compose).toContain('host.docker.internal:host-gateway');
     expect(deployment).toContain('/var/www/egi-tv/shared/infra.env');
-    expect(compose).toContain('redis:7.4-alpine');
-    expect(compose).toContain('minio/minio:RELEASE.2025-04-22T22-12-26Z');
+    expect(compose).toContain(
+      'redis:7.4-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe',
+    );
+    expect(compose).toContain(
+      'docker.io/pgsty/silo:RELEASE.2026-11-12T00-00-00Z@sha256:c20d112390b9a9ce8c11b8af95ad35bcaa62f4759663c09c936cd8d2b511f329',
+    );
     expect(compose).not.toMatch(/postgres:\s*\n\s*image:/u);
 
     const bootstrap = readFileSync(
