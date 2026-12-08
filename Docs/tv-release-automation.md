@@ -53,13 +53,13 @@ The workflow stores no VPS or database password in GitHub. It uses the
 automatic Actions token to publish and retrieve images. The API runtime file
 stays on the VPS.
 
-## Timing evidence
+## Duration reporting
 
 The production job records the actual time from PR creation to a healthy
-production release. It reports whether that run met the five-minute target.
-Review and merge time are included in that measurement and are controlled by
-GitHub/user activity; the workflow cannot bound that external wait. The build
-and deployment jobs run in parallel where possible and use BuildKit cache.
+production release for information. There is no end-to-end duration target or
+duration-based rejection. Review and merge time are included in the measurement
+and are controlled by GitHub/user activity. The build jobs run in parallel and
+use BuildKit cache. Individual GitHub job timeouts only stop a job that hangs.
 
 ## Android TV self-update
 

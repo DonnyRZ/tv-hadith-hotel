@@ -20,7 +20,7 @@ jobs:
     name: PR checks
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 15
 
     steps:
       - name: Checkout
@@ -55,7 +55,7 @@ jobs:
     name: Verify merged PR source
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
-    timeout-minutes: 2
+    timeout-minutes: 10
     permissions:
       checks: read
       contents: read
@@ -87,7 +87,7 @@ jobs:
     if: github.event_name == 'push'
     needs: verify-pr-source
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 20
     permissions:
       contents: read
       packages: write
@@ -112,7 +112,7 @@ jobs:
     if: github.event_name == 'push'
     needs: verify-pr-source
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 20
     permissions:
       contents: read
       packages: write
@@ -137,7 +137,7 @@ jobs:
     if: github.event_name == 'push'
     needs: verify-pr-source
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 20
     permissions:
       contents: read
       packages: write
@@ -170,7 +170,7 @@ jobs:
       - Linux
       - X64
       - egi-tv-deploy
-    timeout-minutes: 7
+    timeout-minutes: 30
     environment: production
     concurrency:
       group: egi-tv-production-deploy

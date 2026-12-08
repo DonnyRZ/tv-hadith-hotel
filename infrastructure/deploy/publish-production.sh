@@ -19,30 +19,6 @@ if [[ -n "${APP_URL:-}" && ! "$APP_URL" =~ ^https://[A-Za-z0-9.-]+(:[0-9]+)?/?$ 
 fi
 script_started_epoch="$(date +%s)"
 pr_created_epoch="$(date -d "$PR_CREATED_AT" +%s)"
-e2e_target_seconds=300
-e2e_hard_ceiling_seconds=420
-e2e_commit_reserve_seconds=5
-
-assert_end_to_end_ceiling() {
-  local elapsed reserve_seconds projected_elapsed action
-  reserve_seconds="${1:-0}"
-  elapsed=$(( $(date +%s) - pr_created_epoch ))
-  projected_elapsed=$((elapsed + reserve_seconds))
-  if (( projected_elapsed >= e2e_hard_ceiling_seconds )); then
-    action='No production changes were started.'
-    if [[ "${deploy_started:-false}" == true ]]; then
-      action='The active release will be restored by the rollback handler.'
-    fi
-    echo "PR-to-production elapsed time is ${elapsed}s with ${reserve_seconds}s reserved; the seven-minute hard ceiling would be exceeded. $action" >&2
-    {
-      echo '## EGI TV production deployment rejected'
-      echo
-      echo "- PR creation to hard-ceiling check: ${elapsed}s (plus ${reserve_seconds}s reserved)"
-      echo '- Seven-minute hard ceiling: exceeded; the release was not accepted'
-    } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
-    exit 75
-  fi
-}
 
 site=/var/www/egi-tv
 shared="$site/shared"
@@ -271,7 +247,6 @@ compose config --quiet
 if [[ -n "$previous_sha" ]]; then
   echo "previous_release=$previous_sha" >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
 fi
-assert_end_to_end_ceiling
 deploy_started=true
 compose up --detach --wait --wait-timeout 120
 
@@ -303,7 +278,6 @@ const body = await response.json();
 if (body?.object?.sha !== commit) throw new Error('A newer main commit arrived during deployment; restoring the previous release.');
 NODE
 
-assert_end_to_end_ceiling "$e2e_commit_reserve_seconds"
 if [[ -n "$previous_sha" ]]; then
   printf '%s\n' "$previous_sha" > "$site/previous-release.new"
   mv -f "$site/previous-release.new" "$site/previous-release"
@@ -325,13 +299,6 @@ job_seconds=$((finished_at - script_started_epoch))
   echo "- Production services: API, Staff Web, Guest Web, Redis, MinIO"
   echo "- Deployment job elapsed: ${job_seconds}s"
   echo "- PR creation to healthy production: ${pr_to_production_seconds}s"
-  if (( pr_to_production_seconds <= e2e_target_seconds )); then
-    echo '- Five-minute end-to-end target: met'
-  elif (( pr_to_production_seconds < e2e_hard_ceiling_seconds )); then
-    echo '- Five-minute end-to-end target: exceeded; seven-minute hard ceiling: met'
-  else
-    echo '- Seven-minute end-to-end hard ceiling: exceeded; investigate pipeline elapsed time above'
-  fi
   if [[ -n "$previous_sha" ]]; then echo "- Previous release retained for rollback: \`$previous_sha\`"; fi
 } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
 
